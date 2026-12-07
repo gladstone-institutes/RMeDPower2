@@ -68,3 +68,50 @@ test_that("log-scale outlier rows do not depend on na_action when no data are mi
     is.na(result_unique$intensity_logTransformed_noOutlier)
   )
 })
+
+test_that("outlier rows are aligned when the covariate has missing values (na_action = 'unique')", {
+  test_case <- create_outlier_alignment_data()
+  data <- test_case$data
+  data$row_id <- seq_len(nrow(data))
+  set.seed(1)
+  data$age <- runif(nrow(data), min = 20, max = 60)
+  data$age[c(5, 100, 200)] <- NA
+
+  run_with_covariate <- function(na_action) {
+    design <- new("RMeDesign",
+      response_column = "intensity",
+      condition_column = "treatment",
+      condition_is_categorical = TRUE,
+      experimental_columns = "experiment",
+      crossed_columns = "experiment",
+      covariate = "age",
+      covariate_is_categorical = FALSE,
+      include_interaction = FALSE,
+      na_action = na_action
+    )
+    model <- new("ProbabilityModel", error_is_non_normal = FALSE, family_p = NULL)
+    suppressWarnings(suppressMessages(
+      diagnoseDataModel(data = data, design = design, model = model)
+    ))$Data_updated
+  }
+
+  result <- run_with_covariate("unique")
+
+  # Rows with a missing covariate cannot be modelled and are dropped up front.
+  expect_false(anyNA(result$age))
+  expect_equal(nrow(result), nrow(data) - 3)
+
+  natural_flagged <- result$row_id[is.na(result$intensity_noOutlier)]
+  log_flagged <- result$row_id[is.na(result$intensity_logTransformed_noOutlier)]
+  expect_true(length(natural_flagged) > 0)
+  expect_true(all(natural_flagged %in% test_case$high_rows))
+  expect_true(all(test_case$low_rows %in% log_flagged))
+  expect_true(all(log_flagged %in% c(test_case$high_rows, test_case$low_rows)))
+
+  # Only the covariate has missing values, so "complete" drops the same rows.
+  result_complete <- run_with_covariate("complete")
+  expect_identical(
+    is.na(result$intensity_logTransformed_noOutlier),
+    is.na(result_complete$intensity_logTransformed_noOutlier)
+  )
+})
