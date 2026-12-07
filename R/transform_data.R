@@ -186,9 +186,15 @@ transform_data<-function(data, condition_column, experimental_columns, response_
     Data_updated=cbind(Data_log[,response_column], Data_updated)
     colnames(Data_updated)[1]=paste0(response_column,"_logTransformed")
 
+    # Fit the log-scale model on all rows of Data_log. Data_updated may carry
+    # <response>_noOutlier, whose NAs mark the natural-scale outliers; with
+    # na.action="complete" get_model_and_data() would drop those rows, making
+    # the residual vector shorter than Data_log, so the logical row index used
+    # below (residual<=cutoffs / residual>=cutoffs) would be recycled onto the
+    # wrong rows.
+    Data_for_log_fit=Data_updated[, !colnames(Data_updated) %in% paste0(response_column,"_noOutlier"), drop=FALSE]
 
-
-    lms=get_model_and_data(data=Data_updated, condition_column=condition_column, experimental_columns=experimental_columns,
+    lms=get_model_and_data(data=Data_for_log_fit, condition_column=condition_column, experimental_columns=experimental_columns,
                            response_column=paste0(response_column,"_logTransformed"), condition_is_categorical=condition_is_categorical, covariate=covariate,
                            crossed_columns=crossed_columns, error_is_non_normal=error_is_non_normal, family_p=family_p_temp, na.action=na.action, include_interaction=include_interaction, random_slope_variable=random_slope_variable, covariate_is_categorical = covariate_is_categorical)
 
@@ -213,6 +219,10 @@ transform_data<-function(data, condition_column, experimental_columns, response_
 
 
     residual <- plots_info[[model_no]]$residual
+    if(length(residual) != nrow(Data_log))
+      stop("transform_data: log-scale residual vector (", length(residual),
+           ") does not match nrow(Data_log) (", nrow(Data_log),
+           "); outlier rows cannot be aligned")
 
     # trait = residual ###change the feature as you want
     #
@@ -238,7 +248,11 @@ transform_data<-function(data, condition_column, experimental_columns, response_
       Data_updated=cbind(Data_log_noOutlier[,response_column], Data_updated)
       colnames(Data_updated)[1]=paste0(response_column,"_logTransformed_noOutlier")
 
-      lms=get_model_and_data(data=Data_updated, condition_column=condition_column, experimental_columns=experimental_columns,
+      # As above: this model excludes the log-scale outliers (NAs in its own
+      # response column), not additionally the natural-scale ones.
+      Data_for_log_fit=Data_updated[, !colnames(Data_updated) %in% paste0(response_column,"_noOutlier"), drop=FALSE]
+
+      lms=get_model_and_data(data=Data_for_log_fit, condition_column=condition_column, experimental_columns=experimental_columns,
                              response_column=paste0(response_column,"_logTransformed_noOutlier"), condition_is_categorical=condition_is_categorical, covariate=covariate,
                              crossed_columns=crossed_columns, error_is_non_normal=error_is_non_normal, family_p=family_p_temp, na.action=na.action, include_interaction=include_interaction, random_slope_variable=random_slope_variable, covariate_is_categorical = covariate_is_categorical)
 
